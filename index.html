@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>二萬五千里長征 - 歷史體驗平台 v4.2</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js for Stats -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* 自定義樣式 */
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 0;
+            /* 復古地圖濾鏡 */
+            filter: sepia(0.3) contrast(1.1) saturate(0.8);
+        }
+        
+        /* 滾動條樣式 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c53030; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9b2c2c; 
+        }
+
+        /* 標記樣式 */
+        .marker-icon-custom {
+            border: 2px solid white;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            transition: transform 0.2s;
+        }
+        .marker-icon-custom:hover {
+            transform: scale(1.2);
+            z-index: 1000 !important;
+        }
+
+        /* 脈衝動畫 */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.33); opacity: 1; }
+            80%, 100% { opacity: 0; }
+        }
+        
+        .active-marker {
+            position: relative;
+        }
+        .active-marker::before {
+            content: '';
+            position: absolute;
+            left: -10px; top: -10px;
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            background-color: rgba(220, 38, 38, 0.5);
+            animation: pulse-ring 1.25s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+            padding: 0;
+            overflow: hidden;
+        }
+        .leaflet-popup-content {
+            margin: 0;
+            width: 280px !important;
+        }
+
+        /* Tab 樣式 */
+        .tab-btn {
+            border-bottom: 3px solid transparent;
+            color: #6b7280;
+        }
+        .tab-btn:hover {
+            color: #dc2626;
+            background-color: #fef2f2;
+        }
+        .tab-btn.active {
+            border-bottom: 3px solid #c53030;
+            color: #9b2c2c;
+            background-color: #fff5f5;
+        }
+        
+        /* Quiz & Game 選項動畫 */
+        .interactive-option {
+            transition: all 0.2s;
+        }
+        .interactive-option:hover {
+            transform: translateX(3px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 生存遊戲狀態條 */
+        .stat-bar-bg {
+            background-color: #e5e7eb;
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .stat-bar-fill {
+            height: 100%;
+            transition: width 0.5s ease-out;
+        }
+
+        /* 隨機事件彈窗動畫 */
+        @keyframes slide-in-bottom {
+            0% { transform: translateY(100%); opacity: 0; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+        .event-card {
+            animation: slide-in-bottom 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+        }
+
+        /* 展開/收起箭頭動畫 */
+        .rotate-180-deg {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col md:flex-row overflow-hidden font-sans text-gray-800">
+
+    <!-- 側邊欄 / 資訊面板 -->
+    <aside class="w-full md:w-5/12 lg:w-1/3 bg-white shadow-xl z-20 flex flex-col h-1/2 md:h-full order-2 md:order-1 transition-all duration-300">
+        <!-- 標題區 -->
+        <div class="bg-red-900 text-white p-3 md:p-4 flex-shrink-0 flex justify-between items-center shadow-md z-30">
+            <div>
+                <h1 class="text-lg md:text-xl font-bold flex items-center gap-2">
+                    <i class="fas fa-star text-yellow-400"></i> 長征歷史體驗
+                </h1>
+            </div>
+            <div class="text-xs bg-red-800 px-2 py-1 rounded text-red-100">v4.2</div>
+        </div>
+
+        <!-- Tabs 導航 -->
+        <div class="flex border-b border-gray-200 bg-white flex-shrink-0 overflow-x-auto">
+            <button onclick="switchTab('tour')" id="tab-tour" class="tab-btn active flex-1 py-3 px-2 text-xs md:text-sm font-bold transition text-center whitespace-nowrap">
+                <i class="fas fa-map-marked-alt mr-1"></i> 導覽
+            </button>
+            <button onclick="switchTab('people')" id="tab-people" class="tab-btn flex-1 py-3 px-2 text-xs md:text-sm font-bold transition text-center whitespace-nowrap">
+                <i class="fas fa-users mr-1"></i> 人物
+            </button>
+            <button onclick="switchTab('game')" id="tab-game" class="tab-btn flex-1 py-3 px-2 text-xs md:text-sm font-bold transition text-center whitespace-nowrap">
+                <i class="fas fa-gamepad mr-1"></i> 生存
+            </button>
+            <button onclick="switchTab('stats')" id="tab-stats" class="tab-btn flex-1 py-3 px-2 text-xs md:text-sm font-bold transition text-center whitespace-nowrap">
+                <i class="fas fa-chart-bar mr-1"></i> 數據
+            </button>
+            <button onclick="switchTab('quiz')" id="tab-quiz" class="tab-btn flex-1 py-3 px-2 text-xs md:text-sm font-bold transition text-center whitespace-nowrap">
+                <i class="fas fa-graduation-cap mr-1"></i> 測驗
+            </button>
+        </div>
+
+        <!-- 內容區容器 -->
+        <div class="flex-1 overflow-hidden relative bg-gray-50">
+            
+            <!-- 1. 導覽內容 (Tour Content) -->
+            <div id="content-tour" class="tab-content h-full flex flex-col absolute inset-0 overflow-y-auto">
+                <div class="p-4 md:p-6 pb-20">
+                    <!-- 歡迎畫面 & 背景介紹 -->
+                    <div id="intro-card" class="block animate-fade-in">
+                        <div class="bg-gradient-to-r from-red-50 to-white border-l-4 border-red-600 p-4 mb-4 rounded shadow-sm">
+                            <h2 class="text-lg font-bold text-red-800 mb-2">重走長征路</h2>
+                            <p class="text-gray-700 text-sm leading-relaxed mb-3">
+                                1934年至1936年，中國工農紅軍進行了一次震驚世界的戰略大轉移。請點擊下方按鈕開始體驗。
+                            </p>
+                        </div>
+                        
+                        <!-- 互動式背景說明 -->
+                        <div id="history-bg-card" class="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm mb-4 cursor-pointer hover:bg-gray-50 transition group" onclick="toggleHistoryBg()">
+                            <div class="p-4 flex justify-between items-center bg-gray-50 group-hover:bg-gray-100 transition">
+                                <h3 class="text-md font-bold text-gray-800 flex items-center">
+                                    <i class="fas fa-history text-red-500 mr-2"></i> 歷史背景：為何長征？
+                                </h3>
+                                <div class="flex items-center text-xs text-gray-400">
+                                    <span class="mr-2">點擊展開</span>
+                                    <i id="history-bg-icon" class="fas fa-chevron-down transition-transform duration-300"></i>
+                                </div>
+                            </div>
+                            <div id="history-bg-content" class="px-4 pb-4 text-sm text-gray-600 space-y-2 text-justify hidden border-t border-gray-200 pt-3 bg-white">
+                                <p><strong>第五次反圍剿失敗：</strong>1933年9月，國民黨調集50萬兵力對中央蘇區發動第五次「圍剿」。當時中共中央負責人博古和軍事顧問李德實行「左」傾冒險主義，採取「禦敵於國門之外」的錯誤方針。</p>
+                                <p><strong>被迫轉移：</strong>紅軍與優勢敵軍進行陣地戰、消耗戰，苦戰一年，雖給敵軍以重創，但自身傷亡慘重，未能打破圍剿。1934年10月，中央紅軍被迫撤離中央蘇區，開始長征。</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 mt-2">
+                            <div class="bg-white p-3 rounded shadow-sm text-center border border-gray-100">
+                                <i class="fas fa-walking text-red-500 text-xl mb-1"></i>
+                                <div class="text-xs text-gray-500">總里程</div>
+                                <div class="font-bold text-gray-800">二萬五千里</div>
+                            </div>
+                            <div class="bg-white p-3 rounded shadow-sm text-center border border-gray-100">
+                                <i class="fas fa-clock text-red-500 text-xl mb-1"></i>
+                                <div class="text-xs text-gray-500">歷時</div>
+                                <div class="font-bold text-gray-800">兩年 (1934-36)</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 地點詳情卡片 (動態生成) -->
+                    <div id="location-card" class="hidden flex flex-col space-y-4">
+                        <div class="mb-1">
+                            <span id="loc-date" class="inline-block bg-red-600 text-white text-xs px-2 py-1 rounded font-bold mb-2 shadow-sm">日期</span>
+                            <h2 id="loc-title" class="text-2xl font-bold text-gray-900 mb-1">地點名稱</h2>
+                        </div>
+                        
+                        <div class="prose prose-sm prose-red text-gray-700 leading-relaxed text-justify">
+                            <p id="loc-description">描述內容...</p>
+                        </div>
+
+                        <!-- 歷史紀錄擴充區 -->
+                        <div class="space-y-3">
+                            <!-- 1. 歷史現場 -->
+                            <div class="bg-orange-50 border-l-4 border-orange-400 p-3 rounded shadow-sm">
+                                <h4 class="text-orange-800 font-bold text-xs uppercase mb-1 flex items-center">
+                                    <i class="fas fa-scroll mr-2"></i> 歷史現場
+                                </h4>
+                                <p id="loc-event" class="text-sm text-gray-800">事件加載中...</p>
+                            </div>
+
+                            <!-- 2. 歷史之聲 (對話/語錄) -->
+                            <div class="bg-gray-100 border-l-4 border-gray-600 p-3 rounded shadow-sm italic relative">
+                                <i class="fas fa-quote-left text-gray-300 absolute top-2 left-2 text-xl"></i>
+                                <h4 class="text-gray-600 font-bold text-xs uppercase mb-1 pl-6">歷史之聲</h4>
+                                <p id="loc-quote" class="text-sm text-gray-700 pl-6">語錄加載中...</p>
+                            </div>
+
+                            <!-- 3. 小知識 (原有) -->
+                            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded shadow-sm">
+                                <h4 class="text-yellow-800 font-bold text-xs uppercase mb-1 flex items-center">
+                                    <i class="fas fa-lightbulb mr-2"></i> 知識點
+                                </h4>
+                                <p id="loc-fact" class="text-xs text-gray-600">知識點...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 導航控制條 -->
+                <div class="absolute bottom-0 left-0 right-0 p-3 bg-white border-t border-gray-200 flex justify-between items-center shadow-lg z-10">
+                    <button id="prev-btn" class="px-3 py-2 rounded bg-gray-100 border border-gray-300 text-gray-600 hover:bg-gray-200 disabled:opacity-50 text-sm">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <span id="step-indicator" class="text-xs font-bold text-gray-500 bg-gray-100 px-3 py-1 rounded-full">起點</span>
+                    <button id="next-btn" class="px-4 py-2 rounded bg-red-600 text-white shadow hover:bg-red-700 transition text-sm font-bold flex items-center">
+                        <span id="next-text">開始導覽</span> <i class="fas fa-chevron-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 人物介紹 (Content People) - 互動式 -->
+            <div id="content-people" class="tab-content h-full hidden overflow-y-auto p-4 bg-gray-50">
+                <div class="grid grid-cols-1 gap-4">
+                    <!-- 毛澤東 -->
+                    <div class="bg-white rounded-lg shadow-sm border-l-4 border-red-500 cursor-pointer overflow-hidden transition hover:shadow-md" onclick="togglePerson(this)">
+                        <div class="p-4 flex gap-4 items-center">
+                            <div class="flex-shrink-0">
+                                <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center text-red-600 text-2xl font-bold border-2 border-red-200">
+                                    毛
+                                </div>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-bold text-lg text-gray-800">毛澤東</h3>
+                                <div class="text-xs text-red-600 font-bold mb-1">中共中央政治局常委</div>
+                                <div class="text-xs text-gray-400 mt-1 person-hint"><i class="fas fa-hand-pointer mr-1"></i> 點擊展開生平</div>
+                            </div>
+                            <i class="fas fa-chevron-down person-icon text-gray-300 transition-transform duration-300"></i>
+                        </div>
+                        <div class="person-bio px-4 pb-4 hidden bg-gray-50">
+                            <p class="text-sm text-gray-600 text-justify pt-3 border-t border-gray-200">
+                                長征初期被排斥於領導層之外。遵義會議後重新確立了軍事指揮權，提出了「四渡赤水」等天才戰略，帶領紅軍轉危為安，是長征勝利的關鍵靈魂人物。
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 朱德 -->
+                    <div class="bg-white rounded-lg shadow-sm border-l-4 border-blue-500 cursor-pointer overflow-hidden transition hover:shadow-md" onclick="togglePerson(this)">
+                        <div class="p-4 flex gap-4 items-center">
+                            <div class="flex-shrink-0">
+                                <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-2xl font-bold border-2 border-blue-200">
+                                    朱
+                                </div>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-bold text-lg text-gray-800">朱德</h3>
+                                <div class="text-xs text-blue-600 font-bold mb-1">紅軍總司令</div>
+                                <div class="text-xs text-gray-400 mt-1 person-hint"><i class="fas fa-hand-pointer mr-1"></i> 點擊展開生平</div>
+                            </div>
+                            <i class="fas fa-chevron-down person-icon text-gray-300 transition-transform duration-300"></i>
+                        </div>
+                        <div class="person-bio px-4 pb-4 hidden bg-gray-50">
+                            <p class="text-sm text-gray-600 text-justify pt-3 border-t border-gray-200">
+                                德高望重的紅軍總司令。在紅一、紅四方面軍會師後，堅決反對張國燾的分裂行徑，堅持北上抗日，被毛澤東譽為「度量大如海，意志堅如鋼」。
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 周恩來 -->
+                    <div class="bg-white rounded-lg shadow-sm border-l-4 border-green-500 cursor-pointer overflow-hidden transition hover:shadow-md" onclick="togglePerson(this)">
+                        <div class="p-4 flex gap-4 items-center">
+                            <div class="flex-shrink-0">
+                                <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center text-green-600 text-2xl font-bold border-2 border-green-200">
+                                    周
+                                </div>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-bold text-lg text-gray-800">周恩來</h3>
+                                <div class="text-xs text-green-600 font-bold mb-1">紅軍總政委</div>
+                                <div class="text-xs text-gray-400 mt-1 person-hint"><i class="fas fa-hand-pointer mr-1"></i> 點擊展開生平</div>
+                            </div>
+                            <i class="fas fa-chevron-down person-icon text-gray-300 transition-transform duration-300"></i>
+                        </div>
+                        <div class="person-bio px-4 pb-4 hidden bg-gray-50">
+                            <p class="text-sm text-gray-600 text-justify pt-3 border-t border-gray-200">
+                                負責長征的具體組織和指揮工作。在遵義會議上支持毛澤東，並主動讓出軍事指揮最終決定權，全力輔助毛澤東指揮作戰，展現了高風亮節。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 生存遊戲 (Game Content) -->
+            <div id="content-game" class="tab-content h-full hidden overflow-y-auto bg-gray-900 text-gray-200">
+                <!-- 遊戲狀態欄 -->
+                <div class="bg-gray-800 p-3 sticky top-0 z-10 border-b border-gray-700 shadow-lg">
+                    <div class="grid grid-cols-3 gap-3 text-center text-xs">
+                        <div>
+                            <div class="mb-1 text-red-400"><i class="fas fa-heart"></i> 兵力</div>
+                            <div class="stat-bar-bg"><div id="game-troops-bar" class="stat-bar-fill bg-red-600" style="width: 100%"></div></div>
+                            <span id="game-troops-val">86000</span>
+                        </div>
+                        <div>
+                            <div class="mb-1 text-yellow-400"><i class="fas fa-fire"></i> 士氣</div>
+                            <div class="stat-bar-bg"><div id="game-morale-bar" class="stat-bar-fill bg-yellow-500" style="width: 50%"></div></div>
+                            <span id="game-morale-val">50</span>
+                        </div>
+                        <div>
+                            <div class="mb-1 text-green-400"><i class="fas fa-utensils"></i> 糧草</div>
+                            <div class="stat-bar-bg"><div id="game-food-bar" class="stat-bar-fill bg-green-600" style="width: 80%"></div></div>
+                            <span id="game-food-val">80</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 遊戲內容區 -->
+                <div class="p-5 flex flex-col min-h-[80%] relative">
+                    <!-- 歡迎介面 -->
+                    <div id="game-start-screen" class="text-center my-auto">
+                        <i class="fas fa-chess-knight text-5xl text-red-500 mb-4 animate-bounce"></i>
+                        <h2 class="text-2xl font-bold text-white mb-2">指揮官抉擇</h2>
+                        <p class="text-gray-400 text-sm mb-6 px-4">
+                            你將扮演紅軍指揮層。在長征途中，每一個決定都關乎數萬戰士的生死。共有 8 個歷史關卡等你挑戰！
+                        </p>
+                        <button onclick="startGame()" class="w-full py-3 bg-red-700 hover:bg-red-600 text-white rounded font-bold shadow-lg transition transform active:scale-95">
+                            開始長征
+                        </button>
+                    </div>
+
+                    <!-- 遊戲進行中介面 -->
+                    <div id="game-play-screen" class="hidden">
+                        <div class="mb-2 text-xs text-gray-500 uppercase tracking-widest border-b border-gray-700 pb-1">
+                            當前進度：<span id="game-stage-name" class="text-gray-300">瑞金出發</span>
+                            <span class="float-right text-gray-400" id="game-stage-count">1/8</span>
+                        </div>
+                        
+                        <div id="game-story-text" class="text-base leading-relaxed mb-6 font-serif text-gray-100 min-h-[100px]">
+                            故事內容加載中...
+                        </div>
+
+                        <div id="game-choices" class="space-y-3">
+                            <!-- 選項按鈕 -->
+                        </div>
+                        
+                        <!-- 結果顯示區 -->
+                        <div id="game-outcome" class="mt-4 hidden animate-fade-in space-y-3">
+                            <!-- 你的選擇結果 -->
+                            <div class="p-4 bg-gray-800 rounded border border-gray-600 shadow-inner">
+                                <h4 class="text-xs text-gray-400 font-bold mb-1 uppercase">你的決策結果</h4>
+                                <p id="outcome-text" class="text-sm text-gray-200 mb-2"></p>
+                                <div id="outcome-stats" class="flex gap-3 text-xs font-bold font-mono"></div>
+                            </div>
+
+                            <!-- 歷史對照 -->
+                            <div class="p-4 bg-yellow-900/30 rounded border border-yellow-700/50 shadow-inner">
+                                <h4 class="text-xs text-yellow-500 font-bold mb-1 uppercase"><i class="fas fa-book-open mr-1"></i> 歷史上的今天</h4>
+                                <p id="outcome-history" class="text-xs text-gray-300 italic"></p>
+                            </div>
+                        </div>
+
+                        <!-- 隨機事件彈窗 -->
+                        <div id="random-event-card" class="event-card hidden absolute bottom-0 left-0 right-0 m-4 p-4 bg-blue-900 border-l-4 border-blue-400 text-white rounded shadow-2xl z-50">
+                            <h4 class="font-bold text-lg mb-1"><i class="fas fa-bolt text-yellow-400 mr-2"></i>突發事件！</h4>
+                            <p id="random-event-text" class="text-sm mb-3">事件描述...</p>
+                            <div id="random-event-effect" class="text-xs font-mono text-blue-200 mb-3"></div>
+                            <button id="random-event-btn" class="w-full py-2 bg-blue-700 hover:bg-blue-600 rounded text-sm font-bold">確認</button>
+                        </div>
+
+                        <button id="game-next-btn" class="mt-6 w-full py-3 bg-blue-700 hover:bg-blue-600 text-white rounded font-bold hidden shadow-lg transform transition active:scale-95">
+                            繼續前進 <i class="fas fa-arrow-right ml-2"></i>
+                        </button>
+                    </div>
+
+                    <!-- 遊戲結束介面 -->
+                    <div id="game-end-screen" class="hidden text-center my-auto">
+                        <div id="end-icon" class="text-6xl mb-4"></div>
+                        <h2 id="end-title" class="text-2xl font-bold text-white mb-2"></h2>
+                        <p id="end-desc" class="text-gray-400 text-sm mb-6"></p>
+                        
+                        <!-- 視覺化倖存者 -->
+                        <div id="survivor-visuals" class="mb-6 hidden">
+                            <p class="text-xs text-gray-500 mb-2">倖存者示意 (1個 <i class="fas fa-user"></i> ≈ 1000人)</p>
+                            <div id="survivor-icons" class="flex flex-wrap justify-center gap-1 text-red-500"></div>
+                        </div>
+
+                        <button onclick="startGame()" class="px-6 py-2 border border-gray-500 rounded hover:bg-gray-800 text-white transition">
+                            重新開始
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 數據統計內容 -->
+            <div id="content-stats" class="tab-content h-full hidden overflow-y-auto p-4 md:p-6 bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800 mb-4 border-l-4 border-red-600 pl-3">紅軍兵力變化</h3>
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 mb-6 relative h-80">
+                    <canvas id="troopsChart"></canvas>
+                    <p class="absolute bottom-2 left-0 right-0 text-xs text-gray-400 text-center">* 數據為歷史估算值，僅供參考</p>
+                </div>
+                 <div class="space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800 mb-2 border-l-4 border-blue-600 pl-3">關鍵數據概覽</h3>
+                    <div class="grid grid-cols-1 gap-3">
+                        <div class="bg-white p-4 rounded shadow-sm flex items-center justify-between">
+                            <div><div class="text-sm text-gray-500">出發人數</div><div class="text-xl font-bold text-red-600">86,000+</div></div>
+                            <i class="fas fa-users text-red-200 text-3xl"></i>
+                        </div>
+                        <div class="bg-white p-4 rounded shadow-sm flex items-center justify-between">
+                            <div><div class="text-sm text-gray-500">到達人數</div><div class="text-xl font-bold text-blue-600">~7,000</div></div>
+                            <i class="fas fa-user-shield text-blue-200 text-3xl"></i>
+                        </div>
+                        <div class="bg-white p-4 rounded shadow-sm flex items-center justify-between">
+                            <div><div class="text-sm text-gray-500">跨越省份</div><div class="text-xl font-bold text-green-600">11 個</div></div>
+                            <i class="fas fa-map text-green-200 text-3xl"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. 測驗內容 -->
+            <div id="content-quiz" class="tab-content h-full hidden overflow-y-auto p-4 md:p-6 bg-gray-50">
+                <div id="quiz-start" class="text-center py-10">
+                    <div class="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4 text-red-600">
+                        <i class="fas fa-question text-3xl"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">歷史知識挑戰</h3>
+                    <p class="text-gray-600 mb-6 text-sm">完成地圖瀏覽後，來測試一下你對長征歷史的了解程度吧！共 <span id="quiz-total-intro">8</span> 題。</p>
+                    <button onclick="startQuiz()" class="px-8 py-3 bg-red-600 text-white rounded-full font-bold shadow-lg hover:bg-red-700 transform hover:scale-105 transition">
+                        開始測驗
+                    </button>
+                </div>
+                <div id="quiz-container" class="hidden h-full flex flex-col">
+                    <div class="flex-1">
+                        <div class="flex justify-between items-center mb-4 text-sm text-gray-500">
+                            <span>問題 <span id="q-current">1</span>/<span id="quiz-total-progress">8</span></span>
+                            <span id="score-display" class="hidden text-red-600 font-bold">得分: 0</span>
+                        </div>
+                        <div class="bg-white p-5 rounded-lg shadow-md border-t-4 border-red-500 mb-6">
+                            <h4 id="q-text" class="text-lg font-bold text-gray-800 leading-snug">問題加載中...</h4>
+                        </div>
+                        <div id="q-options" class="space-y-3"></div>
+                        <div id="q-feedback" class="mt-4 p-3 rounded hidden text-sm font-bold text-center"></div>
+                    </div>
+                    <button id="q-next-btn" onclick="nextQuestion()" class="mt-4 w-full py-3 bg-gray-800 text-white rounded font-bold hidden hover:bg-gray-700">
+                        下一題
+                    </button>
+                </div>
+                <div id="quiz-result" class="hidden text-center py-10">
+                    <div class="text-4xl mb-4">🏆</div>
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2">測驗結束</h3>
+                    <p class="text-gray-600 mb-6">你的得分是：<span id="final-score" class="text-red-600 font-bold text-xl"></span> / <span id="quiz-total-result">8</span></p>
+                    <button onclick="resetQuiz()" class="px-6 py-2 border border-gray-300 rounded text-gray-600 hover:bg-gray-100 font-medium">
+                        重新挑戰
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- 地圖容器 -->
+    <main class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
+        <div id="map"></div>
+        <div class="absolute bottom-6 right-6 bg-white/90 backdrop-blur p-3 rounded shadow-lg z-[1000] text-xs hidden md:block border border-gray-200">
+            <h4 class="font-bold mb-2 text-gray-700 border-b pb-1">圖例</h4>
+            <div class="flex items-center mb-1">
+                <span class="w-3 h-3 rounded-full bg-red-600 mr-2 border border-white shadow-sm"></span>
+                <span>重要歷史節點</span>
+            </div>
+            <div class="flex items-center">
+                <span class="w-6 h-1 bg-red-500/60 border-t-2 border-red-500 border-dashed mr-2"></span>
+                <span>長征路線</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        // --- 互動功能函數 ---
+        function toggleHistoryBg() {
+            const content = document.getElementById('history-bg-content');
+            const icon = document.getElementById('history-bg-icon');
+            content.classList.toggle('hidden');
+            if (content.classList.contains('hidden')) {
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                icon.style.transform = 'rotate(180deg)';
+            }
+        }
+
+        function togglePerson(card) {
+            const bio = card.querySelector('.person-bio');
+            const icon = card.querySelector('.person-icon');
+            const hint = card.querySelector('.person-hint');
+            
+            bio.classList.toggle('hidden');
+            
+            if (bio.classList.contains('hidden')) {
+                icon.style.transform = 'rotate(0deg)';
+                if(hint) hint.classList.remove('hidden');
+            } else {
+                icon.style.transform = 'rotate(180deg)';
+                if(hint) hint.classList.add('hidden');
+            }
+        }
+
+        // --- 數據資料 (增強版) ---
+        const timelineData = [
+            { 
+                id: 1, 
+                title: "瑞金 (起點)", 
+                date: "1934年10月", 
+                lat: 25.8856, 
+                lng: 116.0270, 
+                desc: "中央紅軍（紅一方面軍）主力8.6萬餘人，從江西瑞金等地出發，開始長征。", 
+                fact: "瑞金被稱為「紅色故都」，是中華蘇維埃共和國臨時中央政府誕生地。",
+                event: "1934年10月10日晚，中共中央和紅軍總部悄然從瑞金出發，戰士們甚至來不及和親人告別，許多人以為只是去打仗，沒想到這一走就是二萬五千里。",
+                quote: "百姓歌謠：「盼紅軍，念紅軍，紅軍走了心裡空，只盼紅軍早回程。」"
+            },
+            { 
+                id: 2, 
+                title: "突破湘江", 
+                date: "1934年11月", 
+                lat: 25.5667, 
+                lng: 110.8500, 
+                desc: "紅軍在廣西湘江流域與國民黨軍進行了一場慘烈的戰役。兵力從8.6萬人銳減至3萬餘人。", 
+                fact: "湘江戰役是長征中最慘烈的一戰，暴露了「左」傾教條主義的錯誤。",
+                event: "在長達一周的血戰中，紅軍將士冒著敵機轟炸和重炮轟擊，用血肉之軀築起通道。江水被鮮血染紅，漂浮著無數遺體。",
+                quote: "當地民謠：「三年不飲湘江水，十年不食湘江魚。」"
+            },
+            { 
+                id: 3, 
+                title: "遵義會議", 
+                date: "1935年1月", 
+                lat: 27.6917, 
+                lng: 106.9255, 
+                desc: "在此召開了政治局擴大會議，糾正了錯誤軍事路線，確立了毛澤東的領導地位。", 
+                fact: "遵義會議挽救了黨，挽救了紅軍，挽救了中國革命。",
+                event: "在會議上，毛澤東尖銳地批評了博古、李德在軍事指揮上的錯誤，指出「進攻中的冒險主義，防禦中的保守主義，退卻中的逃跑主義」是導致失敗的原因。",
+                quote: "毛澤東：「我們不能硬碰硬，要避實擊虛！仗不是這樣打的！」"
+            },
+            { 
+                id: 4, 
+                title: "四渡赤水", 
+                date: "1935年1月-3月", 
+                lat: 28.5833, 
+                lng: 106.0167, 
+                desc: "毛澤東指揮紅軍四次渡過赤水河，巧妙穿插於敵軍之間，擺脫了幾十萬敵軍的圍追堵截。", 
+                fact: "這被認為是毛澤東軍事生涯中的「得意之筆」。",
+                event: "紅軍一渡赤水，集結扎西；二渡赤水，回師遵義；三渡赤水，佯攻古藺；四渡赤水，南渡烏江。敵軍被調動得暈頭轉向，始終抓不住紅軍主力。",
+                quote: "國民黨將領感嘆：「共軍行蹤飄忽不定，實在難以捉摸，彷彿是從天而降。」"
+            },
+            { 
+                id: 5, 
+                title: "飛奪瀘定橋", 
+                date: "1935年5月", 
+                lat: 29.9147, 
+                lng: 102.2335, 
+                desc: "22名勇士冒著槍林彈雨，攀著鐵索衝過大渡河上的瀘定橋，粉碎了蔣介石的企圖。", 
+                fact: "瀘定橋下是水流湍急的大渡河，橋上僅剩鐵索。",
+                event: "紅四團官兵在晝夜兼程240里山路後，沒有休息直接投入戰鬥。22名突擊隊員攀著晃動劇烈的鐵索，向對岸的敵軍機槍陣地發起衝擊。",
+                quote: "戰士口號：「要橋不要命，二連是鐵打的！」"
+            },
+            { 
+                id: 6, 
+                title: "翻越雪山 (夾金山)", 
+                date: "1935年6月", 
+                lat: 30.8500, 
+                lng: 102.7333, 
+                desc: "紅軍翻越了第一座大雪山——夾金山。高寒缺氧，環境極其惡劣。", 
+                fact: "許多戰士因為穿著單薄和高原反應，長眠在雪山之上。",
+                event: "夾金山終年積雪，空氣稀薄。戰士們大多穿著單衣草鞋，靠喝辣椒水驅寒。許多人走著走著坐下休息，就再也沒有站起來，化作了雪山上的豐碑。",
+                quote: "老紅軍回憶：「山頂風雪大得連人帶馬都能捲走，我們只能手拉手，一步一步往上挪。」"
+            },
+            { 
+                id: 7, 
+                title: "過草地 (松潘草地)", 
+                date: "1935年8月", 
+                lat: 32.6500, 
+                lng: 103.6000, 
+                desc: "紅軍穿越川西北若爾蓋大草原。遍佈沼澤泥潭，氣候惡劣，糧食極度短缺。", 
+                fact: "「過草地」時許多戰士因為誤食毒草或陷入泥潭而犧牲。",
+                event: "草地天氣一日三變，時而冰雹時而暴雨。看似美麗的草甸下全是泥潭，一旦陷進去越掙扎陷得越深。糧食吃光了，戰士們就吃野菜、草根，甚至煮皮帶充飢。",
+                quote: "周恩來後來感嘆：「那是長征中最艱難的一段路，是考驗人類極限的地方。」"
+            },
+            { 
+                id: 8, 
+                title: "吳起鎮會師 (終點)", 
+                date: "1935年10月", 
+                lat: 36.9272, 
+                lng: 108.1755, 
+                desc: "中央紅軍到達陝北吳起鎮，與陝北紅軍會師。長征勝利結束。", 
+                fact: "紅軍行程二萬五千里，縱橫十一個省。",
+                event: "為了防止敵軍騎兵繼續尾隨騷擾，毛澤東在吳起鎮親自指揮了「切尾巴」戰役，全殲敵軍一個騎兵團，紅軍終於在陝北站穩了腳跟。",
+                quote: "毛澤東詩云：「更喜岷山千里雪，三軍過後盡開顏。」"
+            }
+        ];
+
+        // --- 全局變量 ---
+        let map;
+        let markers = [];
+        let polyline;
+        let currentStep = -1;
+
+        // --- 初始化 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            updateUI();
+            initStatsChart();
+            initQuizUI();
+        });
+
+        // --- Tab 系統 ---
+        window.switchTab = function(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            if (tabName === 'tour' && map) {
+                setTimeout(() => { map.invalidateSize(); }, 200);
+            }
+        };
+
+        // --- 1. 地圖與導覽功能 (Map & Tour) ---
+        function initMap() {
+            map = L.map('map', { zoomControl: false, attributionControl: false }).setView([32.0, 108.0], 5);
+            L.control.zoom({ position: 'topright' }).addTo(map);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+
+            const latlngs = timelineData.map(d => [d.lat, d.lng]);
+            polyline = L.polyline(latlngs, { color: '#e53e3e', weight: 4, opacity: 0.7, dashArray: '10, 10', lineJoin: 'round' }).addTo(map);
+
+            timelineData.forEach((data, index) => {
+                const markerIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div class="w-4 h-4 bg-red-600 rounded-full border-2 border-white shadow-lg transform transition hover:scale-125" style="box-shadow: 0 2px 4px rgba(0,0,0,0.3);"></div>`,
+                    iconSize: [16, 16], iconAnchor: [8, 8]
+                });
+                const marker = L.marker([data.lat, data.lng], { icon: markerIcon }).addTo(map)
+                    .bindPopup(createPopupContent(data), { offset: [0, -10], className: 'custom-popup' });
+                
+                marker.on('click', () => { switchTab('tour'); jumpToStep(index); });
+                markers.push(marker);
+            });
+        }
+
+        function createPopupContent(data) {
+            return `<div class="p-3"><div class="text-xs font-bold text-red-600">${data.date}</div><div class="text-base font-bold text-gray-800">${data.title}</div><div class="text-xs text-gray-500 mt-1">點擊查看詳情</div></div>`;
+        }
+
+        // 導覽控制
+        const introCard = document.getElementById('intro-card');
+        const locationCard = document.getElementById('location-card');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const nextText = document.getElementById('next-text');
+        const stepIndicator = document.getElementById('step-indicator');
+
+        nextBtn.addEventListener('click', () => { if (currentStep < timelineData.length - 1) jumpToStep(currentStep + 1); });
+        prevBtn.addEventListener('click', () => { if (currentStep > 0) jumpToStep(currentStep - 1); else if (currentStep === 0) resetToStart(); });
+
+        function resetToStart() {
+            currentStep = -1;
+            introCard.classList.remove('hidden');
+            locationCard.classList.add('hidden');
+            map.flyTo([32.0, 108.0], 5, { duration: 1.5 });
+            markers.forEach(m => {
+                const el = m.getElement();
+                if(el) el.classList.remove('active-marker');
+                m.closePopup();
+            });
+            updateUI();
+        }
+
+        function jumpToStep(index) {
+            currentStep = index;
+            const data = timelineData[index];
+            introCard.classList.add('hidden');
+            locationCard.classList.remove('hidden');
+            document.getElementById('loc-title').textContent = data.title;
+            document.getElementById('loc-date').textContent = data.date;
+            document.getElementById('loc-description').textContent = data.desc;
+            document.getElementById('loc-fact').textContent = data.fact;
+            document.getElementById('loc-event').textContent = data.event;
+            document.getElementById('loc-quote').textContent = data.quote;
+            
+            map.flyTo([data.lat, data.lng], 8, { duration: 1.5 });
+            markers.forEach((m, i) => {
+                const el = m.getElement();
+                if (el) {
+                    if (i === index) {
+                        el.innerHTML = `<div class="w-6 h-6 bg-red-600 rounded-full border-2 border-white shadow-xl active-marker"></div>`;
+                        el.style.zIndex = 1000;
+                    } else {
+                        el.innerHTML = `<div class="w-4 h-4 bg-red-600 rounded-full border-2 border-white shadow-lg opacity-70"></div>`;
+                        el.style.zIndex = 100;
+                    }
+                }
+                m.closePopup();
+            });
+            setTimeout(() => { markers[index].openPopup(); }, 1500);
+            updateUI();
+        }
+
+        function updateUI() {
+            if (currentStep === -1) {
+                prevBtn.disabled = true;
+                nextText.textContent = "開始導覽";
+                stepIndicator.textContent = `準備開始`;
+            } else {
+                prevBtn.disabled = false;
+                if (currentStep === timelineData.length - 1) {
+                    nextText.textContent = "旅程結束";
+                    nextBtn.disabled = true;
+                    nextBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                } else {
+                    nextText.textContent = "下一步";
+                    nextBtn.disabled = false;
+                    nextBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+                stepIndicator.textContent = `${currentStep + 1} / ${timelineData.length}`;
+            }
+        }
+
+        // --- 2. 生存遊戲邏輯 (Survival Game Logic) ---
+        let gameState = {
+            troops: 86000,
+            morale: 50,
+            food: 80,
+            stage: 0
+        };
+
+        const randomEvents = [
+            { text: "遭遇連日暴雨，行軍困難。", effect: { troops: 0, morale: -5, food: -5 } },
+            { text: "當地群眾送來了糧食和布鞋。", effect: { troops: 0, morale: 5, food: 10 } },
+            { text: "小股敵軍騷擾，發生遭遇戰。", effect: { troops: -500, morale: 0, food: 0 } },
+            { text: "部隊感染疾病，非戰鬥減員。", effect: { troops: -800, morale: -5, food: 0 } },
+            { text: "宣傳隊進行鼓舞演出，士氣大振！", effect: { troops: 0, morale: 10, food: 0 } }
+        ];
+
+        // 8 個關卡，包含歷史對照 (新增 historyIndex, historyText)
+        const gameScenarios = [
+            {
+                title: "第一關：瑞金突圍",
+                text: "紅軍開始長征。李德等人主張攜帶大量輜重，行軍緩慢。敵軍即將合圍。",
+                choices: [
+                    { text: "丟棄重裝，輕裝急行", effect: { troops: -5000, morale: 20, food: -10 }, result: "你下令丟棄笨重機器。部隊速度大增，成功突破封鎖，避免了更大傷亡。" },
+                    { text: "保護資產，強行突圍", effect: { troops: -20000, morale: -20, food: 0 }, result: "攜帶大量物資導致行動遲緩，在封鎖線傷亡慘重。" }
+                ],
+                historyIndex: 1, // 0 = A, 1 = B
+                historyText: "歷史上，紅軍初期採取了「大搬家」式的轉移，攜帶了大量輜重，導致行軍極其緩慢，被敵軍層層截擊，損失慘重。"
+            },
+            {
+                title: "第二關：血戰湘江",
+                text: "來到湘江邊，國民黨佈下重兵。前有大江，後有追兵。",
+                choices: [
+                    { text: "不惜代價，強渡湘江", effect: { troops: -30000, morale: -10, food: -10 }, result: "部隊冒著槍林彈雨強渡湘江。江水被鮮血染紅，兵力折損過半，但主力尚存。" },
+                    { text: "猶豫等待，尋找戰機", effect: { troops: -45000, morale: -40, food: -20 }, result: "猶豫導致敵軍包圍圈縮小，紅軍遭受毀滅性打擊。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，紅軍在湘江與敵軍血戰五晝夜，付出了極其慘重的代價強渡湘江，兵力從8.6萬銳減至3萬餘人。"
+            },
+            {
+                title: "第三關：遵義會議",
+                text: "進入遵義城，面臨路線之爭。堅持陣地戰，還是改用運動戰？",
+                choices: [
+                    { text: "支持毛澤東的運動戰", effect: { troops: 0, morale: 40, food: 0 }, result: "會議確立了毛澤東的領導。全軍上下精神面貌煥然一新！" },
+                    { text: "堅持陣地戰", effect: { troops: -10000, morale: -30, food: -10 }, result: "繼續採取硬碰硬的打法，面對強敵處處碰壁，隊伍面臨解散危機。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，遵義會議糾正了「左」傾軍事路線錯誤，確立了毛澤東的領導地位，是黨和紅軍生死攸關的轉折點。"
+            },
+            {
+                title: "第四關：四渡赤水",
+                text: "數十萬敵軍圍追堵截。是否執行「四渡赤水」計劃？",
+                choices: [
+                    { text: "聲東擊西，靈活穿插", effect: { troops: -2000, morale: 20, food: -10 }, result: "紅軍在赤水河兩岸來回穿插，徹底打亂了敵人的部署，跳出了包圍圈。" },
+                    { text: "尋找敵軍主力決戰", effect: { troops: -15000, morale: -20, food: -5 }, result: "敵強我弱下決戰是極其危險的。紅軍遭受重創。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，毛澤東指揮紅軍四渡赤水，巧妙穿插於敵軍重兵集團之間，取得了戰略主動權。"
+            },
+            {
+                title: "第五關：飛奪瀘定橋",
+                text: "前有大渡河天險，橋板被抽走，只剩鐵索。",
+                choices: [
+                    { text: "派突擊隊攀索強攻", effect: { troops: -500, morale: 30, food: 0 }, result: "22名勇士冒死攀過鐵索，奪下了橋頭堡！大軍順利過河。" },
+                    { text: "繞道尋找其他渡口", effect: { troops: -10000, morale: -30, food: -20 }, result: "繞道耗費了太多時間，被敵軍追上合圍。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，紅軍晝夜兼程，22名勇士攀鐵索奪橋，粉碎了蔣介石讓紅軍成為「石達開第二」的企圖。"
+            },
+            {
+                title: "第六關：征服夾金山",
+                text: "紅軍面臨第一座大雪山。氣候極寒，戰士們衣著單薄。",
+                choices: [
+                    { text: "喝辣椒水，不停歇翻越", effect: { troops: -3000, morale: 10, food: -5 }, result: "你命令部隊不許停歇。主力部隊憑藉頑強意志翻過了雪山。" },
+                    { text: "在山腰宿營休息", effect: { troops: -8000, morale: -20, food: -5 }, result: "在極寒的雪山上睡覺是致命的。許多戰士在睡夢中被凍死。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，紅軍翻越夾金山時，強調不能停歇。許多戰士因為體力不支或坐下休息，再也沒能起來。"
+            },
+            {
+                title: "第七關：穿越水草地",
+                text: "進入松潘草地，遍地泥沼。糧食耗盡。",
+                choices: [
+                    { text: "挖野菜、煮皮帶充飢", effect: { troops: -2000, morale: 15, food: 20 }, result: "戰士們發揮革命樂觀主義精神，什麼都吃。終於走出了這片死亡之地。" },
+                    { text: "原地等待救援", effect: { troops: -10000, morale: -50, food: -10 }, result: "在這荒無人煙的沼澤地等待無異於自殺。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，過草地時糧食極度短缺，紅軍戰士靠吃野菜、草根甚至煮皮帶充飢，憑藉頑強意志走出了草地。"
+            },
+            {
+                title: "第八關：吳起鎮會師",
+                text: "終於到達陝北！但敵軍騎兵一直尾隨。",
+                choices: [
+                    { text: "設伏痛擊敵軍騎兵", effect: { troops: -500, morale: 30, food: 10 }, result: "紅軍利用地形設伏，大敗敵軍騎兵。「切掉了尾巴」。" },
+                    { text: "加速撤退，避免交戰", effect: { troops: -3000, morale: -10, food: 0 }, result: "敵軍騎兵一直騷擾後方，造成了不必要的損失。" }
+                ],
+                historyIndex: 0,
+                historyText: "歷史上，毛澤東指揮紅軍在吳起鎮設伏，擊潰了尾隨的敵軍騎兵，宣告了長征的勝利結束。"
+            }
+        ];
+
+        function startGame() {
+            gameState = { troops: 86000, morale: 60, food: 100, stage: 0 };
+            document.getElementById('game-start-screen').classList.add('hidden');
+            document.getElementById('game-end-screen').classList.add('hidden');
+            document.getElementById('game-play-screen').classList.remove('hidden');
+            document.getElementById('survivor-visuals').classList.add('hidden');
+            updateStatsUI();
+            renderScenario();
+        }
+
+        function updateStatsUI() {
+            document.getElementById('game-troops-val').textContent = gameState.troops;
+            document.getElementById('game-morale-val').textContent = gameState.morale;
+            document.getElementById('game-food-val').textContent = gameState.food;
+            document.getElementById('game-troops-bar').style.width = Math.max(0, (gameState.troops / 86000) * 100) + '%';
+            document.getElementById('game-morale-bar').style.width = Math.min(100, Math.max(0, gameState.morale)) + '%';
+            document.getElementById('game-food-bar').style.width = Math.min(100, Math.max(0, gameState.food)) + '%';
+        }
+
+        function renderScenario() {
+            if (gameState.stage >= gameScenarios.length) {
+                endGame(true);
+                return;
+            }
+
+            const scenario = gameScenarios[gameState.stage];
+            document.getElementById('game-stage-name').textContent = scenario.title;
+            document.getElementById('game-stage-count').textContent = `${gameState.stage + 1}/8`;
+            document.getElementById('game-story-text').textContent = scenario.text;
+            document.getElementById('game-outcome').classList.add('hidden');
+            document.getElementById('random-event-card').classList.add('hidden'); // 隱藏隨機事件
+            document.getElementById('game-next-btn').classList.add('hidden');
+            
+            const choicesDiv = document.getElementById('game-choices');
+            choicesDiv.innerHTML = '';
+            
+            scenario.choices.forEach((choice, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-4 rounded bg-gray-800 hover:bg-gray-700 border border-gray-600 hover:border-red-500 interactive-option text-sm mb-3 group transition-all duration-200';
+                btn.innerHTML = `<span class="font-bold text-red-400 group-hover:text-red-300">選項 ${String.fromCharCode(65 + idx)}:</span> ${choice.text}`;
+                btn.onclick = () => handleChoice(idx);
+                choicesDiv.appendChild(btn);
+            });
+        }
+
+        function handleChoice(choiceIdx) {
+            const scenario = gameScenarios[gameState.stage];
+            const choice = scenario.choices[choiceIdx];
+
+            // 結算
+            gameState.troops += choice.effect.troops;
+            gameState.morale += choice.effect.morale;
+            gameState.food += choice.effect.food;
+            if (gameState.troops < 0) gameState.troops = 0;
+            if (gameState.morale > 100) gameState.morale = 100;
+            if (gameState.food > 100) gameState.food = 100;
+            updateStatsUI();
+
+            // 顯示結果與歷史對照
+            const outcomeDiv = document.getElementById('game-outcome');
+            document.getElementById('outcome-text').textContent = choice.result;
+            document.getElementById('outcome-history').textContent = scenario.historyText; // 顯示歷史
+            
+            // 數值變化顯示
+            let statsHtml = '';
+            if (choice.effect.troops !== 0) statsHtml += `<span class="${choice.effect.troops > 0 ? 'text-green-400' : 'text-red-400'}">兵力 ${choice.effect.troops > 0 ? '+' : ''}${choice.effect.troops}</span> `;
+            if (choice.effect.morale !== 0) statsHtml += `<span class="${choice.effect.morale > 0 ? 'text-green-400' : 'text-red-400'}">士氣 ${choice.effect.morale > 0 ? '+' : ''}${choice.effect.morale}</span> `;
+            if (choice.effect.food !== 0) statsHtml += `<span class="${choice.effect.food > 0 ? 'text-green-400' : 'text-red-400'}">糧草 ${choice.effect.food > 0 ? '+' : ''}${choice.effect.food}</span>`;
+            document.getElementById('outcome-stats').innerHTML = statsHtml;
+
+            outcomeDiv.classList.remove('hidden');
+            
+            // 禁用按鈕
+            const btns = document.querySelectorAll('#game-choices button');
+            btns.forEach((b, i) => {
+                b.disabled = true;
+                if (i !== choiceIdx) b.classList.add('opacity-50');
+                if (i === scenario.historyIndex) b.classList.add('border-yellow-500'); // 標記歷史真實選項
+            });
+
+            // 檢查失敗條件
+            if (checkGameOver()) return;
+
+            // 隨機事件邏輯：30% 機率觸發
+            const nextBtn = document.getElementById('game-next-btn');
+            nextBtn.classList.remove('hidden');
+            nextBtn.onclick = () => {
+                if (Math.random() < 0.3) {
+                    triggerRandomEvent();
+                } else {
+                    gameState.stage++;
+                    renderScenario();
+                }
+            };
+        }
+
+        function triggerRandomEvent() {
+            const event = randomEvents[Math.floor(Math.random() * randomEvents.length)];
+            const card = document.getElementById('random-event-card');
+            
+            document.getElementById('random-event-text').textContent = event.text;
+            
+            let effectText = "";
+            if(event.effect.troops !== 0) effectText += `兵力 ${event.effect.troops} `;
+            if(event.effect.morale !== 0) effectText += `士氣 ${event.effect.morale} `;
+            if(event.effect.food !== 0) effectText += `糧草 ${event.effect.food} `;
+            document.getElementById('random-event-effect').textContent = effectText;
+
+            // 應用效果
+            gameState.troops += event.effect.troops;
+            gameState.morale += event.effect.morale;
+            gameState.food += event.effect.food;
+            if (gameState.troops < 0) gameState.troops = 0;
+            updateStatsUI();
+
+            card.classList.remove('hidden');
+            document.getElementById('game-next-btn').classList.add('hidden'); // 隱藏前進按鈕，強制處理事件
+
+            document.getElementById('random-event-btn').onclick = () => {
+                card.classList.add('hidden');
+                if (!checkGameOver()) {
+                    gameState.stage++;
+                    renderScenario();
+                }
+            };
+        }
+
+        function checkGameOver() {
+            if (gameState.troops <= 0) {
+                setTimeout(() => endGame(false, "兵力耗盡，全軍覆沒。"), 1500);
+                return true;
+            } else if (gameState.morale <= 0) {
+                setTimeout(() => endGame(false, "士氣崩潰，部隊潰散。"), 1500);
+                return true;
+            } else if (gameState.food <= 0) {
+                 gameState.troops -= 2000;
+                 gameState.morale -= 10;
+                 updateStatsUI();
+                 if (gameState.troops <= 0) {
+                     setTimeout(() => endGame(false, "糧盡援絕，部隊餓死途中。"), 1500);
+                     return true;
+                 }
+            }
+            return false;
+        }
+
+        function endGame(victory, reason) {
+            document.getElementById('game-play-screen').classList.add('hidden');
+            const endScreen = document.getElementById('game-end-screen');
+            endScreen.classList.remove('hidden');
+            
+            const icon = document.getElementById('end-icon');
+            const title = document.getElementById('end-title');
+            const desc = document.getElementById('end-desc');
+            const visuals = document.getElementById('survivor-visuals');
+            const iconsContainer = document.getElementById('survivor-icons');
+
+            if (victory) {
+                icon.innerHTML = '🚩';
+                title.textContent = "勝利會師！";
+                title.className = "text-2xl font-bold text-green-500 mb-2";
+                let grade = "C";
+                if (gameState.troops > 20000) grade = "S";
+                else if (gameState.troops > 10000) grade = "A";
+                else if (gameState.troops > 7000) grade = "B";
+
+                desc.innerHTML = `恭喜！你帶領剩餘的 <span class="text-white font-bold">${gameState.troops}</span> 名戰士到達了陝北。<br>評分：<span class="text-yellow-400 text-xl font-bold">${grade}</span>`;
+                
+                // 視覺化倖存者
+                visuals.classList.remove('hidden');
+                iconsContainer.innerHTML = '';
+                const count = Math.ceil(gameState.troops / 1000); // 1 icon = 1000 people
+                for(let i=0; i<count; i++) {
+                    iconsContainer.innerHTML += '<i class="fas fa-user mx-0.5"></i>';
+                }
+
+            } else {
+                icon.innerHTML = '☠️';
+                title.textContent = "長征失敗";
+                title.className = "text-2xl font-bold text-red-500 mb-2";
+                desc.textContent = reason || "歷史充滿了艱難險阻，請重新來過。";
+                visuals.classList.add('hidden');
+            }
+        }
+
+        // --- 3. 統計圖表 (Stats Chart) ---
+        function initStatsChart() {
+            const ctx = document.getElementById('troopsChart').getContext('2d');
+            if (window.myChart) window.myChart.destroy();
+            window.myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['瑞金出發', '湘江之戰後', '遵義會議', '吳起鎮會師'],
+                    datasets: [{
+                        label: '中央紅軍兵力 (人)',
+                        data: [86000, 30000, 30000, 7000],
+                        backgroundColor: ['rgba(239, 68, 68, 0.8)', 'rgba(245, 158, 11, 0.8)', 'rgba(59, 130, 246, 0.8)', 'rgba(16, 185, 129, 0.8)'],
+                        borderColor: ['rgba(239, 68, 68, 1)', 'rgba(245, 158, 11, 1)', 'rgba(59, 130, 246, 1)', 'rgba(16, 185, 129, 1)'],
+                        borderWidth: 1, barPercentage: 0.6, categoryPercentage: 0.8
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                    scales: { x: { beginAtZero: true, grid: { color: '#f3f4f6' }, ticks: { font: { size: 10 } } }, y: { grid: { display: false }, ticks: { font: { weight: 'bold' } } } },
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(c) { return c.parsed.x.toLocaleString() + ' 人'; } } } }
+                }
+            });
+        }
+
+        // --- 4. 測驗功能 (Quiz) ---
+        const quizQuestions = [
+            { q: "長征的出發地是哪裡？", options: ["延安", "瑞金", "遵義", "井岡山"], answer: 1 },
+            { q: "長征途中，哪場戰役被認為是最慘烈的一戰，導致紅軍兵力折損過半？", options: ["四渡赤水", "飛奪瀘定橋", "湘江戰役", "強渡大渡河"], answer: 2 },
+            { q: "哪次會議確立了毛澤東在黨和紅軍中的領導地位？", options: ["古田會議", "八七會議", "瓦窯堡會議", "遵義會議"], answer: 3 },
+            { q: "紅軍「飛奪瀘定橋」是為了跨越哪條河流？", options: ["長江", "黃河", "大渡河", "金沙江"], answer: 2 },
+            { q: "中央紅軍長征的總里程約為多少？", options: ["一萬里", "一萬五千里", "二萬五千里", "三萬里"], answer: 2 },
+            { q: "長征中翻越的第一座大雪山是？", options: ["玉龍雪山", "夾金山", "岷山", "折多山"], answer: 1 },
+            { q: "「過草地」是指紅軍穿越了哪片區域？", options: ["呼倫貝爾草原", "鄂爾多斯草原", "松潘草地", "那曲草原"], answer: 2 },
+            { q: "中央紅軍與陝北紅軍最終在哪裡會師？", options: ["井岡山", "瑞金", "遵義", "吳起鎮"], answer: 3 }
+        ];
+        let qIdx = 0, qScore = 0;
+        function initQuizUI() {
+            const total = quizQuestions.length;
+            ['quiz-total-intro', 'quiz-total-progress', 'quiz-total-result'].forEach(id => document.getElementById(id).textContent = total);
+        }
+        window.startQuiz = function() {
+            document.getElementById('quiz-start').classList.add('hidden');
+            document.getElementById('quiz-container').classList.remove('hidden');
+            qIdx = 0; qScore = 0; loadQuestion();
+        }
+        function loadQuestion() {
+            const q = quizQuestions[qIdx];
+            document.getElementById('q-current').textContent = qIdx + 1;
+            document.getElementById('q-text').textContent = q.q;
+            const div = document.getElementById('q-options');
+            div.innerHTML = '';
+            document.getElementById('q-feedback').classList.add('hidden');
+            document.getElementById('q-next-btn').classList.add('hidden');
+            q.options.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-3 rounded border border-gray-200 hover:bg-red-50 bg-white transition mb-2 interactive-option';
+                btn.textContent = opt;
+                btn.onclick = () => checkQuizAns(i, btn);
+                div.appendChild(btn);
+            });
+        }
+        function checkQuizAns(idx, btn) {
+            const btns = document.querySelectorAll('#q-options button');
+            btns.forEach(b => b.disabled = true);
+            const correct = quizQuestions[qIdx].answer;
+            const fb = document.getElementById('q-feedback');
+            fb.classList.remove('hidden');
+            if (idx === correct) {
+                qScore++;
+                btn.classList.add('bg-green-100', 'border-green-500', 'text-green-800');
+                fb.textContent = "回答正確！"; fb.className = "mt-4 p-3 rounded text-sm font-bold bg-green-100 text-green-700";
+            } else {
+                btn.classList.add('bg-red-100', 'border-red-500', 'text-red-800');
+                btns[correct].classList.add('bg-green-50', 'border-green-300');
+                fb.textContent = "回答錯誤"; fb.className = "mt-4 p-3 rounded text-sm font-bold bg-red-100 text-red-700";
+            }
+            const next = document.getElementById('q-next-btn');
+            next.classList.remove('hidden');
+            next.textContent = (qIdx === quizQuestions.length - 1) ? "查看結果" : "下一題";
+        }
+        window.nextQuestion = function() {
+            if (qIdx < quizQuestions.length - 1) { qIdx++; loadQuestion(); } else { showResult(); }
+        }
+        function showResult() {
+            document.getElementById('quiz-container').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').textContent = qScore;
+        }
+        window.resetQuiz = function() {
+            document.getElementById('quiz-result').classList.add('hidden');
+            startQuiz();
+        }
+    </script>
+</body>
+</html>
